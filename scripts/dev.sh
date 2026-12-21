@@ -12,7 +12,8 @@
 # runs the shell straight from the working tree. The dev copy of shell.qml
 # keeps settings.watchFiles enabled, so every QML save reloads the shell in
 # about a second without compiling anything. The installed service is
-# restored when this script exits.
+# restored when this script exits, including when the terminal that runs it
+# is closed.
 
 set -euo pipefail
 
@@ -62,8 +63,23 @@ for unit in caelestia.service caelestia-shell.service; do
 done
 if [[ -n "$dev_unit" ]]; then
     systemctl --user stop "$dev_unit"
-    trap 'systemctl --user start "$dev_unit"' EXIT
 fi
+
+# Closing the terminal sends SIGHUP, and bash does not run an EXIT trap for
+# signals it does not catch, which used to leave the session with no shell at
+# all. Catch the signals too so the installed service always comes back.
+on_exit() {
+    local status=$?
+    trap - EXIT INT TERM HUP
+
+    if [[ -n "$dev_unit" ]]; then
+        systemctl --user start "$dev_unit" ||
+            echo "warning: failed to restart $dev_unit" >&2
+    fi
+    exit "$status"
+}
+
+trap on_exit EXIT INT TERM HUP
 
 # Non-NixOS hosts need the same nix GL wrapper the installed service uses.
 gl_wrapper=""
