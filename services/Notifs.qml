@@ -21,6 +21,7 @@ Singleton {
     readonly property list<NotifData> popups: list.filter(n => n.popup)
 
     property bool loaded
+    readonly property int maxStored: 200
 
     function hasFullscreen(): bool {
         for (const monitor of Hypr.monitors.values) {
@@ -61,7 +62,7 @@ Singleton {
         id: saveTimer
 
         interval: 1000
-        onTriggered: storage.setText(JSON.stringify(root.notClosed.map(n => ({
+        onTriggered: storage.setText(JSON.stringify(root.notClosed.slice(0, root.maxStored).map(n => ({
                     time: n.time,
                     id: n.id,
                     summary: n.summary,
@@ -105,7 +106,8 @@ Singleton {
         printErrors: false
         path: `${Paths.state}/notifs.json`
         onLoaded: {
-            const data = JSON.parse(text());
+            const data = JSON.parse(text()).sort((a, b) => new Date(b.time) - new Date(a.time)).slice(0, root.maxStored);
+            const notifs = [];
             for (const notif of data) {
                 const properties = Object.assign({}, notif);
 
@@ -114,9 +116,9 @@ Singleton {
                     properties.notificationId = properties.id;
 
                 delete properties.id;
-                root.list.push(notifComp.createObject(root, properties));
+                notifs.push(notifComp.createObject(root, properties));
             }
-            root.list.sort((a, b) => b.time - a.time);
+            root.list = notifs;
             root.loaded = true;
         }
         onLoadFailed: err => {
